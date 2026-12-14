@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>4000×5000 白板照片排版工具</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --line: #e3e6ea;
+    --text: #1f2329;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #e8f0fe;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 20px; margin-bottom: 6px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .grid {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .panel h2 { font-size: 14px; margin-bottom: 14px; color: var(--text); }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .row { display: flex; gap: 10px; }
+  .row input[type="number"] {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg button {
+    flex: 1;
+    min-width: 90px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 10px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .seg button.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .drop {
+    border: 2px dashed var(--line);
+    border-radius: 12px;
+    padding: 26px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; color: var(--text); font-size: 14px; margin-bottom: 6px; }
+  .actions { display: flex; flex-direction: column; gap: 10px; }
+  button.primary {
+    padding: 12px 14px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.primary:disabled { background: #b8c7e6; cursor: not-allowed; }
+  button.ghost {
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .info { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .status {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    min-height: 18px;
+    color: var(--muted);
+  }
+  .status.error { color: #c0392b; }
+  .status.ok { color: #1f7a3d; }
+  .info b { color: var(--text); }
+  .preview-box {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .preview-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    overflow: auto;
+    background:
+      linear-gradient(45deg, #f0f1f3 25%, transparent 25%),
+      linear-gradient(-45deg, #f0f1f3 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #f0f1f3 75%),
+      linear-gradient(-45deg, transparent 75%, #f0f1f3 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    border-radius: 10px;
+    min-height: 320px;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  canvas#preview {
+    background: #fff;
+    box-shadow: 0 2px 14px rgba(0,0,0,.12);
+    max-width: 100%;
+    height: auto;
+  }
+  .stats {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    width: 100%;
+  }
+  .stat { background: #f8f9fb; border-radius: 10px; padding: 12px; }
+  .stat .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .stat .v { font-size: 14px; font-weight: 600; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.7; }
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>4000 × 5000 白板照片排版工具</h1>
+  <p class="sub">拖入照片 → 自动等比放大、先碰到边框的一侧贴齐，另一侧居中留白 → 导出成品图保存到本地。整张照片完整保留，不裁切。</p>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>设置</h2>
+
+      <div class="field">
+        <label>白板尺寸（像素）</label>
+        <div class="row">
+          <input type="number" id="canvasW" value="4000" min="1">
+          <input type="number" id="canvasH" value="5000" min="1">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>留白填充色</label>
+        <div class="row">
+          <input type="color" id="bgColor" value="#ffffff" style="padding:4px;height:42px;border:1px solid var(--line);border-radius:8px;">
+          <input type="text" id="bgHex" value="#ffffff" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;">
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="drop" id="drop">
+          <strong>点击选择 / 拖入 / 粘贴照片</strong>
+          支持 JPG、PNG、WebP；可多次替换
+        </div>
+        <input type="file" id="file" accept="image/*">
+        <div class="status" id="status"></div>
+      </div>
+
+      <div class="field">
+        <label>导出格式</label>
+        <div class="seg" id="formatSeg">
+          <button data-fmt="png" class="active">PNG（无损）</button>
+          <button data-fmt="jpg">JPG（较小）</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="exportBtn" disabled>导出并保存图片</button>
+        <button class="ghost" id="resetBtn">清空重来</button>
+      </div>
+
+      <div class="info" style="margin-top:16px;">
+        <p><b>规则说明</b></p>
+        <p>· 按原比例放大，自动比较宽、高两个方向：先碰到白板边框的一侧贴齐边框，另一侧在画布中居中。</p>
+        <p>· 等比缩放，不变形；照片不会被裁切，多余区域用填充色留白。</p>
+        <p>· 点“导出并保存图片”后，成品图会下载到浏览器默认下载目录。</p>
+      </div>
+    </div>
+
+    <div class="preview-box">
+      <div class="preview-stage">
+        <canvas id="preview" width="4000" height="5000"></canvas>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">白板尺寸</div><div class="v" id="statCanvas">—</div></div>
+        <div class="stat"><div class="k">照片显示尺寸</div><div class="v" id="statImage">—</div></div>
+        <div class="stat"><div class="k">留白（左右 / 上下）</div><div class="v" id="statGap">—</div></div>
+      </div>
+      <p class="hint">预览按比例缩小显示，导出文件为原始 4000×5000 像素。若照片本身分辨率较低，放大后可能出现模糊，属正常现象。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('preview');
+const ctx = canvas.getContext('2d');
+const fileInput = document.getElementById('file');
+const drop = document.getElementById('drop');
+const canvasWInput = document.getElementById('canvasW');
+const canvasHInput = document.getElementById('canvasH');
+const bgColorInput = document.getElementById('bgColor');
+const bgHexInput = document.getElementById('bgHex');
+const exportBtn = document.getElementById('exportBtn');
+const resetBtn = document.getElementById('resetBtn');
+const formatSeg = document.getElementById('formatSeg');
+
+let sourceImage = null;
+let format = 'png';
+let touchSideText = '';
+const statusEl = document.getElementById('status');
+
+function setStatus(msg, type) {
+  statusEl.textContent = msg || '';
+  statusEl.className = 'status' + (type ? ' ' + type : '');
+}
+
+function readColor() {
+  let v = bgHexInput.value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+    bgColorInput.value = v;
+    return v;
+  }
+  return bgColorInput.value;
+}
+
+function render() {
+  const cw = Math.max(1, parseInt(canvasWInput.value, 10) || 4000);
+  const ch = Math.max(1, parseInt(canvasHInput.value, 10) || 5000);
+  const bg = readColor();
+
+  canvas.width = cw;
+  canvas.height = ch;
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cw, ch);
+
+  let imgW = 0, imgH = 0, x = 0, y = 0;
+
+  if (sourceImage) {
+    const sw = sourceImage.naturalWidth;
+    const sh = sourceImage.naturalHeight;
+    // 等比缩放：取宽、高两个方向缩放比的较小值（contain），先碰到边框的一侧自动贴齐
+    const scaleW = cw / sw;
+    const scaleH = ch / sh;
+    const scale = Math.min(scaleW, scaleH);
+    imgW = Math.round(sw * scale);
+    imgH = Math.round(sh * scale);
+    x = Math.round((cw - imgW) / 2);
+    y = Math.round((ch - imgH) / 2);
+    touchSideText = scaleW <= scaleH
+      ? '宽度先贴齐左右边框，高度居中'
+      : '高度先贴齐上下边框，宽度居中';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sourceImage, x, y, imgW, imgH);
+  } else {
+    touchSideText = '';
+  }
+
+  document.getElementById('statCanvas').textContent = `${cw} × ${ch}`;
+  document.getElementById('statImage').textContent = sourceImage ? `${imgW} × ${imgH}` : '—';
+  if (sourceImage) {
+    const gapX = cw - imgW;
+    const gapY = ch - imgH;
+    document.getElementById('statGap').textContent =
+      `左右 ${Math.max(0, gapX)} / 上下 ${Math.max(0, gapY)}`;
+  } else {
+    document.getElementById('statGap').textContent = '—';
+  }
+  exportBtn.disabled = !sourceImage;
+  exportBtn.textContent = sourceImage ? '导出并保存图片' : '导出图片';
+}
+
+function loadFile(file) {
+  if (!file) return;
+  const name = (file.name || '').toLowerCase();
+  const mime = (file.type || '').toLowerCase();
+  const heic = /\.(heic|heif)$/.test(name) || mime.includes('heic') || mime.includes('heif');
+  if (heic) {
+    setStatus('这张是 HEIC/HEIF 格式，当前浏览器无法直接解码。请先在相册里导出为 JPG 或 PNG，再重新拖入。', 'error');
+    return;
+  }
+  setStatus('正在读取照片…');
+  const reader = new FileReader();
+  reader.onerror = () => setStatus('照片读取失败（文件可能损坏或过大），请换一张试试。', 'error');
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      sourceImage = img;
+      render();
+      setStatus(`已载入原图 ${img.naturalWidth} × ${img.naturalHeight} 像素 · ${touchSideText}`, 'ok');
+    };
+    img.onerror = () => setStatus('浏览器无法解码这张图片，请转为 JPG/PNG 后重试（HEIC 需先导出）。', 'error');
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// 粘贴截图 / 图片
+document.addEventListener('paste', (e) => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      loadFile(item.getAsFile());
+      break;
+    }
+  }
+});
+
+// 防止整页拖放时浏览器直接打开图片
+['dragover', 'drop'].forEach(ev =>
+  document.addEventListener(ev, e => e.preventDefault())
+);
+
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => loadFile(e.target.files[0]));
+['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => {
+  e.preventDefault(); drop.classList.add('over');
+}));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => {
+  e.preventDefault(); drop.classList.remove('over');
+}));
+drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+formatSeg.addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  format = btn.dataset.fmt;
+  [...formatSeg.children].forEach(b => b.classList.toggle('active', b === btn));
+});
+
+[canvasWInput, canvasHInput].forEach(el => el.addEventListener('input', render));
+bgColorInput.addEventListener('input', () => { bgHexInput.value = bgColorInput.value; render(); });
+bgHexInput.addEventListener('input', render);
+
+exportBtn.addEventListener('click', () => {
+  if (!sourceImage) return;
+  const cw = canvas.width, ch = canvas.height;
+  const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const ext = format === 'jpg' ? 'jpg' : 'png';
+  const quality = format === 'jpg' ? 0.95 : undefined;
+  canvas.toBlob((blob) => {
+    if (!blob) { setStatus('导出失败，请重试。', 'error'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `canvas_${cw}x${ch}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setStatus(`已导出 ${cw}×${ch} ${ext.toUpperCase()}，请在浏览器下载目录查看`, 'ok');
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, mime, quality);
+});
+
+resetBtn.addEventListener('click', () => {
+  sourceImage = null;
+  fileInput.value = '';
+  setStatus('');
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
